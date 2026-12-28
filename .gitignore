@@ -7,6 +7,7 @@
 # Ambiente
 .env
 *.log
+deploy.bat
 
 .idea/vcs.xml
 server/__pycache__/main.cpython-312.pyc
@@ -23,3 +24,4 @@ build/
 /main/package.json
 tailscale/
 main/auth
+/rq-assistente

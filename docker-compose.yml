@@ -1,32 +1,49 @@
 services:
+  # Sidecar Tailscale: faz o túnel e "serve" a porta 3000
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: rq-assistente-tailscale
+    hostname: rq-assistente-bot            # nome que aparece no admin do Tailscale
+    environment:
+      - TS_AUTHKEY=${TAILSCALE_AUTHKEY}    # coloque no .env (não comite)
+    volumes:
+      - ./tailscale:/var/lib/tailscale     # estado do tailscale (persistente)
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    # userspace networking + serve TCP 3000 (do app) dentro do tailnet
+    command: >
+      sh -c "
+        tailscaled --tun=userspace-networking &
+        sleep 2 &&
+        tailscale up --authkey=${TAILSCALE_AUTHKEY} --hostname=rq-assistente-bot --accept-routes=true --accept-dns=false &&
+        tailscale serve tcp 3000
+      "
+    restart: unless-stopped
+
+  # Bot: compartilha a network stack do tailscale (sem expor porta pública)
   bot:
     build:
-      context: ./main
+      context: ./main            # seu Dockerfile está em ./main
       dockerfile: Dockerfile
     container_name: rq-assistente-bot
+    # PRODUÇÃO: não monte o código para não quebrar node_modules
+    # volumes de dados que precisam persistir:
     volumes:
-      - ./main:/app
-      - ./db:/app/db
+      - ./data/auth:/app/main/auth     # credenciais Baileys/WhatsApp
+      - ./data/media:/app/media        # uploads/áudios/etc
+      - ./db:/app/db                   # se você usa /app/db no projeto
     env_file:
       - .env
-    ports:
-      - "3000:3000" # Porta para testes locais, ajuste se necessário
+    # app usa a mesma network stack do tailscale (sem "ports:")
+    network_mode: "service:tailscale"
     depends_on:
       - tailscale
     restart: unless-stopped
 
-  tailscale:
-    image: tailscale/tailscale:latest
-    container_name: rq-assistente-tailscale
-    volumes:
-      - ./tailscale:/var/lib/tailscale
-    environment:
-      - TAILSCALE_AUTHKEY=${TAILSCALE_AUTHKEY}
-      - TAILSCALE_HOSTNAME=rq-assistente-bot
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
-    restart: unless-stopped
-
-volumes:
-  tailscale:
+# volumes nomeados opcionais (se preferir)
+# volumes:
+#   tailscale:
+#   auth:
+#   media:
+#   db:
